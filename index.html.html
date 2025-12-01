@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>韓国語基礎単語ゲーム</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 900px;
+      margin: 20px auto;
+      padding: 0 12px;
+      line-height: 1.6;
+    }
+    h1 {
+      font-size: 1.4rem;
+      margin-bottom: 0.5rem;
+    }
+    .controls, .question-block, .result-block {
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    label {
+      margin-right: 8px;
+      white-space: nowrap;
+    }
+    select, input[type="text"], button {
+      margin: 4px 4px 4px 0;
+      padding: 4px 6px;
+      font-size: 14px;
+    }
+    .question-label {
+      font-weight: bold;
+    }
+    .japanese-word {
+      font-size: 1.3rem;
+    }
+    .korean-input {
+      font-size: 1.1rem;
+      width: 200px;
+    }
+    .result-block.correct {
+      border-color: #2d8a34;
+    }
+    .result-block.incorrect {
+      border-color: #c0392b;
+    }
+    .result-title {
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    .result-title.correct {
+      color: #2d8a34;
+    }
+    .result-title.incorrect {
+      color: #c0392b;
+    }
+    .meta {
+      font-size: 0.9rem;
+      color: #555;
+    }
+    .bookmark-button {
+      margin-top: 6px;
+    }
+    .small-note {
+      font-size: 0.85rem;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+  <h1>韓国語 基礎単語ゲーム（日本語→ハングル入力）</h1>
+
+  <div class="controls">
+    <div>
+      <label for="modeSelect">出題モード:</label>
+      <select id="modeSelect">
+        <option value="all">全て</option>
+        <option value="byPos">品詞別</option>
+        <option value="wrongOnly">復習（間違えた単語のみ）</option>
+        <option value="bookmarkOnly">ブックマークのみ</option>
+        <option value="hanjaOnly">漢字語のみ</option>
+      </select>
+
+      <label for="posSelect">品詞フィルタ:</label>
+      <select id="posSelect">
+        <option value="">指定なし</option>
+        <option value="verb">動詞</option>
+        <option value="adj">形容詞</option>
+        <option value="noun">名詞</option>
+        <option value="adv">副詞</option>
+        <option value="num">数字</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="orderSelect">出題順:</label>
+      <select id="orderSelect">
+        <option value="aiueo">日本語のあいうえお順</option>
+        <option value="random">ランダム</option>
+      </select>
+
+      <button id="startButton">出題開始</button>
+      <button id="nextButton" disabled>次の問題</button>
+    </div>
+
+    <div class="small-note">
+      誤答した単語は自動で「復習」対象になります。  
+      問題詳細画面から「ブックマーク」も付けられます。
+    </div>
+  </div>
+
+  <div class="question-block">
+    <div class="question-label">問題（日本語）:</div>
+    <div id="japaneseWord" class="japanese-word">「出題開始」を押してください。</div>
+
+    <div style="margin-top: 10px;">
+      <label for="answerInput">ハングルで入力:</label>
+      <input id="answerInput" class="korean-input" type="text" autocomplete="off" />
+      <button id="checkButton" disabled>答えを確認</button>
+    </div>
+  </div>
+
+  <div id="resultBlock" class="result-block" style="display:none;">
+    <div id="resultTitle" class="result-title"></div>
+    <div id="resultBody"></div>
+    <button id="bookmarkButton" class="bookmark-button"></button>
+  </div>
+
+  <script>
+    // 語彙データ
+    // 必要に応じてこの配列にどんどん追加してください。
+    const vocabList = [
+      // 動詞（verb）
+      { id: 1, category: "verb", japanese: "会う", korean: "만나다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。基本動詞。", wrong_count: 0, bookmarked: false },
+      { id: 2, category: "verb", japanese: "行く", korean: "가다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。場所・方向と共に使う。", wrong_count: 0, bookmarked: false },
+      { id: 3, category: "verb", japanese: "来る", korean: "오다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。「来ます」= 와요。", wrong_count: 0, bookmarked: false },
+      { id: 4, category: "verb", japanese: "食べる", korean: "먹다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。「食べます」= 먹어요。", wrong_count: 0, bookmarked: false },
+      { id: 5, category: "verb", japanese: "飲む", korean: "마시다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。飲み物の他に「空気を吸う」などにも。", wrong_count: 0, bookmarked: false },
+      { id: 6, category: "verb", japanese: "話す", korean: "말하다", hanja: "言話", is_hanja: true, pos: "verb", comment: "漢字語「言話」に 하다 が付いた形。", wrong_count: 0, bookmarked: false },
+      { id: 7, category: "verb", japanese: "働く", korean: "일하다", hanja: "仕事", is_hanja: true, pos: "verb", comment: "漢字語「仕事(일)」＋ 하다。", wrong_count: 0, bookmarked: false },
+      { id: 8, category: "verb", japanese: "勉強する", korean: "공부하다", hanja: "工夫", is_hanja: true, pos: "verb", comment: "漢字語「工夫(공부)」＋ 하다。", wrong_count: 0, bookmarked: false },
+      { id: 9, category: "verb", japanese: "準備する", korean: "준비하다", hanja: "準備", is_hanja: true, pos: "verb", comment: "漢字語「準備(준비)」＋ 하다。", wrong_count: 0, bookmarked: false },
+      { id: 10, category: "verb", japanese: "待つ", korean: "기다리다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。「少々お待ちください」= 조금만 기다려 주세요。", wrong_count: 0, bookmarked: false },
+      { id: 11, category: "verb", japanese: "買う", korean: "사다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。「本を買う」= 책을 사다。", wrong_count: 0, bookmarked: false },
+      { id: 12, category: "verb", japanese: "売る", korean: "팔다", hanja: null, is_hanja: false, pos: "verb", comment: "固有語。「売っています」= 팔아요。", wrong_count: 0, bookmarked: false },
+
+      // 形容詞（adj）
+      { id: 101, category: "adj", japanese: "大きい", korean: "크다", hanja: null, is_hanja: false, pos: "adj", comment: "固有語。「大きいです」= 커요。", wrong_count: 0, bookmarked: false },
+      { id: 102, category: "adj", japanese: "小さい", korean: "작다", hanja: null, is_hanja: false, pos: "adj", comment: "固有語。「小さいです」= 작아요。", wrong_count: 0, bookmarked: false },
+      { id: 103, category: "adj", japanese: "多い", korean: "많다", hanja: null, is_hanja: false, pos: "adj", comment: "固有語。「多いです」= 많아요。", wrong_count: 0, bookmarked: false },
+      { id: 104, category: "adj", japanese: "少ない", korean: "적다", hanja: null, is_hanja: false, pos: "adj", comment: "固有語。「少ないです」= 적어요。", wrong_count: 0, bookmarked: false },
+      { id: 105, category: "adj", japanese: "楽しい", korean: "재미있다", hanja: null, is_hanja: false, pos: "adj", comment: "「재미(面白さ)」＋ 있다。「おもしろいです」もこの形。", wrong_count: 0, bookmarked: false },
+      { id: 106, category: "adj", japanese: "忙しい", korean: "바쁘다", hanja: null, is_hanja: false, pos: "adj", comment: "固有語。", wrong_count: 0, bookmarked: false },
+      { id: 107, category: "adj", japanese: "きれいだ", korean: "예쁘다", hanja: null, is_hanja: false, pos: "adj", comment: "外見がきれい・可愛い。", wrong_count: 0, bookmarked: false },
+
+      // 名詞（noun）
+      { id: 201, category: "noun", japanese: "人", korean: "사람", hanja: null, is_hanja: false, pos: "noun", comment: "固有語。", wrong_count: 0, bookmarked: false },
+      { id: 202, category: "noun", japanese: "友だち", korean: "친구", hanja: "親旧", is_hanja: true, pos: "noun", comment: "漢字語「親旧」。", wrong_count: 0, bookmarked: false },
+      { id: 203, category: "noun", japanese: "家族", korean: "가족", hanja: "家族", is_hanja: true, pos: "noun", comment: "漢字語。", wrong_count: 0, bookmarked: false },
+      { id: 204, category: "noun", japanese: "学校", korean: "학교", hanja: "学校", is_hanja: true, pos: "noun", comment: "漢字語。", wrong_count: 0, bookmarked: false },
+      { id: 205, category: "noun", japanese: "会社", korean: "회사", hanja: "会社", is_hanja: true, pos: "noun", comment: "漢字語。", wrong_count: 0, bookmarked: false },
+      { id: 206, category: "noun", japanese: "仕事", korean: "일", hanja: "仕事", is_hanja: true, pos: "noun", comment: "漢字語。「働く」= 일하다。", wrong_count: 0, bookmarked: false },
+      { id: 207, category: "noun", japanese: "日本", korean: "일본", hanja: "日本", is_hanja: true, pos: "noun", comment: "国名。", wrong_count: 0, bookmarked: false },
+      { id: 208, category: "noun", japanese: "韓国", korean: "한국", hanja: "韓国", is_hanja: true, pos: "noun", comment: "国名。", wrong_count: 0, bookmarked: false },
+      { id: 209, category: "noun", japanese: "中国", korean: "중국", hanja: "中国", is_hanja: true, pos: "noun", comment: "国名。", wrong_count: 0, bookmarked: false },
+
+      // 副詞（adv）
+      { id: 301, category: "adv", japanese: "よく", korean: "잘", hanja: null, is_hanja: false, pos: "adv", comment: "「上手に」「よく」の両方の意味。", wrong_count: 0, bookmarked: false },
+      { id: 302, category: "adv", japanese: "たくさん", korean: "많이", hanja: null, is_hanja: false, pos: "adv", comment: "「많다」の副詞形。", wrong_count: 0, bookmarked: false },
+      { id: 303, category: "adv", japanese: "とても", korean: "아주", hanja: null, is_hanja: false, pos: "adv", comment: "強い程度を表す。", wrong_count: 0, bookmarked: false },
+      { id: 304, category: "adv", japanese: "本当に", korean: "정말", hanja: null, is_hanja: false, pos: "adv", comment: "かなり頻出。", wrong_count: 0, bookmarked: false },
+      { id: 305, category: "adv", japanese: "もう一度", korean: "한 번 더", hanja: null, is_hanja: false, pos: "adv", comment: "直訳は「一回もっと」。", wrong_count: 0, bookmarked: false },
+
+      // 数字（num） 漢数詞
+      { id: 401, category: "num", japanese: "一", korean: "일", hanja: "一", is_hanja: true, pos: "num", comment: "漢数詞。", wrong_count: 0, bookmarked: false },
+      { id: 402, category: "num", japanese: "二", korean: "이", hanja: "二", is_hanja: true, pos: "num", comment: "漢数詞。", wrong_count: 0, bookmarked: false },
+      { id: 403, category: "num", japanese: "三", korean: "삼", hanja: "三", is_hanja: true, pos: "num", comment: "漢数詞。", wrong_count: 0, bookmarked: false },
+      { id: 404, category: "num", japanese: "百", korean: "백", hanja: "百", is_hanja: true, pos: "num", comment: "漢数詞。", wrong_count: 0, bookmarked: false },
+      { id: 405, category: "num", japanese: "千", korean: "천", hanja: "千", is_hanja: true, pos: "num", comment: "漢数詞。", wrong_count: 0, bookmarked: false },
+      { id: 406, category: "num", japanese: "一万", korean: "만", hanja: "万", is_hanja: true, pos: "num", comment: "漢数詞。四桁区切り。", wrong_count: 0, bookmarked: false }
+    ];
+
+    let questionPool = [];
+    let currentIndex = -1;
+    let currentItem = null;
+
+    const modeSelect = document.getElementById("modeSelect");
+    const posSelect = document.getElementById("posSelect");
+    const orderSelect = document.getElementById("orderSelect");
+    const startButton = document.getElementById("startButton");
+    const nextButton = document.getElementById("nextButton");
+    const checkButton = document.getElementById("checkButton");
+    const japaneseWordElem = document.getElementById("japaneseWord");
+    const answerInput = document.getElementById("answerInput");
+    const resultBlock = document.getElementById("resultBlock");
+    const resultTitle = document.getElementById("resultTitle");
+    const resultBody = document.getElementById("resultBody");
+    const bookmarkButton = document.getElementById("bookmarkButton");
+
+    function buildQuestionPool() {
+      const mode = modeSelect.value;
+      const posFilter = posSelect.value;
+      let pool = vocabList.slice();
+
+      if (posFilter) {
+        pool = pool.filter(item => item.pos === posFilter);
+      }
+
+      if (mode === "wrongOnly") {
+        pool = pool.filter(item => item.wrong_count > 0);
+      } else if (mode === "bookmarkOnly") {
+        pool = pool.filter(item => item.bookmarked === true);
+      } else if (mode === "hanjaOnly") {
+        pool = pool.filter(item => item.is_hanja === true);
+      }
+
+      return pool;
+    }
+
+    function sortQuestionPool(pool) {
+      const order = orderSelect.value;
+      if (order === "aiueo") {
+        return pool.slice().sort((a, b) =>
+          a.japanese.localeCompare(b.japanese, "ja")
+        );
+      } else if (order === "random") {
+        return shuffle(pool);
+      } else {
+        return pool;
+      }
+    }
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function startQuiz() {
+      questionPool = sortQuestionPool(buildQuestionPool());
+      currentIndex = -1;
+
+      if (questionPool.length === 0) {
+        japaneseWordElem.textContent = "条件に合う単語がありません。モードや品詞を変更してください。";
+        checkButton.disabled = true;
+        nextButton.disabled = true;
+        resultBlock.style.display = "none";
+        return;
+      }
+
+      nextQuestion();
+      nextButton.disabled = false;
+    }
+
+    function nextQuestion() {
+      currentIndex++;
+      if (currentIndex >= questionPool.length) {
+        japaneseWordElem.textContent = "出題が一巡しました。モードを変えるか、出題開始を押してやり直してください。";
+        checkButton.disabled = true;
+        resultBlock.style.display = "none";
+        return;
+      }
+      currentItem = questionPool[currentIndex];
+      japaneseWordElem.textContent = currentItem.japanese;
+      answerInput.value = "";
+      answerInput.focus();
+      checkButton.disabled = false;
+      resultBlock.style.display = "none";
+    }
+
+    function checkAnswer() {
+      if (!currentItem) return;
+
+      const user = answerInput.value.trim();
+      const correct = currentItem.korean.trim();
+
+      const isCorrect = (user === correct);
+
+      if (!isCorrect) {
+        currentItem.wrong_count += 1;
+      }
+
+      showResult(isCorrect, currentItem, user);
+    }
+
+    function showResult(isCorrect, item, userInput) {
+      resultBlock.style.display = "block";
+      resultBlock.classList.remove("correct", "incorrect");
+
+      if (isCorrect) {
+        resultTitle.textContent = "正解です。";
+        resultTitle.className = "result-title correct";
+        resultBlock.classList.add("correct");
+      } else {
+        resultTitle.textContent = "不正解です。";
+        resultTitle.className = "result-title incorrect";
+        resultBlock.classList.add("incorrect");
+      }
+
+      const hanjaLine = item.is_hanja && item.hanja
+        ? "漢字語: " + item.hanja
+        : "漢字語: 該当なし（固有語）";
+
+      const wrongInfo = "これまでの誤答回数: " + item.wrong_count;
+
+      const userLine = userInput
+        ? "あなたの答え: " + userInput
+        : "";
+
+      resultBody.innerHTML =
+        (userLine ? userLine + "<br>" : "") +
+        "正しい答え（ハングル）: " + item.korean + "<br>" +
+        hanjaLine + "<br>" +
+        "品詞: " + toJapanesePos(item.pos) + "<br>" +
+        "説明: " + (item.comment || "") + "<br>" +
+        "<span class=\"meta\">" + wrongInfo + "</span>";
+
+      updateBookmarkButtonLabel();
+    }
+
+    function toJapanesePos(pos) {
+      switch (pos) {
+        case "verb": return "動詞";
+        case "adj": return "形容詞";
+        case "noun": return "名詞";
+        case "adv": return "副詞";
+        case "num": return "数字";
+        default: return pos;
+      }
+    }
+
+    function updateBookmarkButtonLabel() {
+      if (!currentItem) {
+        bookmarkButton.style.display = "none";
+        return;
+      }
+      bookmarkButton.style.display = "inline-block";
+      bookmarkButton.textContent = currentItem.bookmarked
+        ? "ブックマーク解除"
+        : "この単語をブックマーク";
+    }
+
+    function toggleBookmark() {
+      if (!currentItem) return;
+      currentItem.bookmarked = !currentItem.bookmarked;
+      updateBookmarkButtonLabel();
+    }
+
+    startButton.addEventListener("click", startQuiz);
+    nextButton.addEventListener("click", nextQuestion);
+    checkButton.addEventListener("click", checkAnswer);
+    bookmarkButton.addEventListener("click", toggleBookmark);
+
+    answerInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !checkButton.disabled) {
+        checkAnswer();
+      }
+    });
+  </script>
+</body>
+</html>
